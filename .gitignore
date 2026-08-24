@@ -28,6 +28,7 @@
 *.dump
 *.backup
 /backups/
+/.staging-backups/
 /vendor
 /database/database.sqlite
 /coverage/

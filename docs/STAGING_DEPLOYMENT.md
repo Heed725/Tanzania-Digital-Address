@@ -2,6 +2,76 @@
 
 This runbook deploys v1.0.0 to a controlled, non-public staging environment. Replace every placeholder through the hosting secret store; never commit a populated `.env`.
 
+## Local Windows production-like stack
+
+The application may run from Windows/XAMPP while pinned PostgreSQL/PostGIS and Redis services run in Docker. Docker publishes both services to loopback only and retains their data in named volumes.
+
+```powershell
+Copy-Item .env.staging.example .env.staging
+# Replace local placeholders, generate a unique APP_KEY, and keep this ignored file private.
+docker compose --env-file .env.staging -f docker-compose.staging.yml config
+docker compose --env-file .env.staging -f docker-compose.staging.yml up -d
+docker compose --env-file .env.staging -f docker-compose.staging.yml ps
+```
+
+XAMPP may have PostgreSQL extensions installed but disabled. For a temporary CLI validation, use `php -d extension=pdo_pgsql -d extension=pgsql ...`; a real server must enable and verify these extensions in its managed PHP configuration. This repository uses the pure-PHP Predis client, selected with `REDIS_CLIENT=predis`.
+
+Verify the services without exposing credentials:
+
+```powershell
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres `
+  psql -U tda_staging -d tanzania_digital_address_staging -c "SELECT version(); SELECT PostGIS_Version();"
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T redis `
+  sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping'
+php -d extension=pdo_pgsql -d extension=pgsql artisan --env=staging migrate --force
+```
+
+Run the opt-in integration suite and one-shot queue worker:
+
+```powershell
+$env:APP_ENV = 'staging'
+$env:RUN_POSTGRES_STAGING_TESTS = 'true'
+php -d extension=pdo_pgsql -d extension=pgsql vendor/bin/phpunit -c phpunit.staging.xml
+php -d extension=pdo_pgsql -d extension=pgsql artisan --env=staging queue:work redis --stop-when-empty --tries=1
+$env:ASSERT_STAGING_QUEUE_PROCESSED = 'true'
+php -d extension=pdo_pgsql -d extension=pgsql vendor/bin/phpunit -c phpunit.staging.xml --filter redis_queue
+```
+
+For local HTTP validation, keep HSTS and secure cookies disabled because localhost is HTTP. Run the application only on loopback, then execute:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/staging-smoke.ps1 -BaseUrl http://127.0.0.1:8000
+```
+
+Stop containers without deleting their volumes:
+
+```powershell
+docker compose --env-file .env.staging -f docker-compose.staging.yml down
+```
+
+The following reset is **DESTRUCTIVE** and must never be the default; it permanently deletes local staging database and Redis volumes:
+
+```powershell
+docker compose --env-file .env.staging -f docker-compose.staging.yml down -v
+```
+
+## Local backup/restore validation
+
+Create backups below ignored `.staging-backups/`. Restore only into a separate temporary database, verify it, then remove that temporary database—never restore over the active staging database.
+
+```powershell
+New-Item -ItemType Directory -Force .staging-backups
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres `
+  pg_dump -U tda_staging -d tanzania_digital_address_staging -Fc -f /tmp/tda-staging-v1.dump
+docker cp tanzania-digital-address-staging-postgres-1:/tmp/tda-staging-v1.dump .staging-backups/tda-staging-v1.dump
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres createdb -U tda_staging tda_restore_probe
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres `
+  pg_restore -U tda_staging -d tda_restore_probe /tmp/tda-staging-v1.dump
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres `
+  psql -U tda_staging -d tda_restore_probe -c "SELECT COUNT(*) FROM migrations; SELECT PostGIS_Version();"
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres dropdb -U tda_staging tda_restore_probe
+```
+
 ## Deployment steps
 
 1. Provision a supported Ubuntu LTS server with restricted SSH access, a firewall, time synchronization, and a non-root deployment user.
