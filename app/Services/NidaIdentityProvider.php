@@ -1,0 +1,3 @@
+<?php
+namespace App\Services;use App\Contracts\IdentityProviderInterface;use App\Data\IdentityVerificationResult;use RuntimeException;
+class NidaIdentityProvider implements IdentityProviderInterface{public function providerName():string{return'nida';}public function isConfigured():bool{return filled(config('identity.drivers.nida.base_url'))&&filled(config('identity.drivers.nida.client_id'))&&filled(config('identity.drivers.nida.client_secret'));}public function verifyIdentity(array $identity):IdentityVerificationResult{if(!$this->isConfigured())throw new RuntimeException('NIDA identity provider is not configured.');throw new RuntimeException('NIDA transport requires official authorized API documentation.');}}

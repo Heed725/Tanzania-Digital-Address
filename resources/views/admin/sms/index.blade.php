@@ -1,0 +1,6 @@
+@extends('layouts.app')
+@section('content')
+<div class="panel"><h1>Ufuatiliaji wa SMS</h1><form method="GET" class="actions"><select name="status"><option value="all">All</option>@foreach(\App\Models\SmsMessage::STATUSES as $option)<option value="{{ $option }}" @selected($status === $option)>{{ ucfirst($option) }}</option>@endforeach</select><select name="type"><option value="all">Aina zote</option>@foreach($types as $option)<option value="{{ $option }}" @selected($type === $option)>{{ str_replace('_', ' ', ucfirst($option)) }}</option>@endforeach</select><button class="btn" type="submit">Chuja</button></form><br>
+@forelse($messages as $message)<article class="metric"><div class="grid"><div><strong style="font-size:1rem">{{ $message->maskedPhone() }}</strong><span class="muted">Simu</span></div><div><strong style="font-size:1rem">{{ str_replace('_', ' ', $message->message_type) }}</strong><span class="muted">Aina</span></div><div><span class="badge">{{ strtoupper($message->status) }}</span><p>{{ $message->provider }} · Majaribio {{ $message->attempts }}</p></div><div><p>{{ $message->created_at?->format('d M Y H:i') }}</p><a href="{{ route('admin.sms.show', $message) }}">Maelezo</a></div></div></article>@empty<p>Hakuna rekodi za SMS.</p>@endforelse
+{{ $messages->links() }}</div>
+@endsection

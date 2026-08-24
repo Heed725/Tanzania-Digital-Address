@@ -1,0 +1,16 @@
+<?php
+namespace App\Http\Controllers;
+use App\Http\Requests\AdminDecisionRequest; use App\Models\Address; use App\Models\AddressCorrectionRequest; use App\Models\AddressTransferRequest; use App\Services\AddressCorrectionService; use App\Services\AddressTransferService; use Illuminate\Http\RedirectResponse; use Illuminate\Http\Request; use Illuminate\View\View;
+class AdminLifecycleController extends Controller
+{
+    public function __construct(private readonly AddressTransferService $transfers,private readonly AddressCorrectionService $corrections){}
+    public function transfers(Request $request):View{$status=$request->input('status','accepted');$q=AddressTransferRequest::with(['address','sender','recipient']);if($status!=='all')$q->where('status',$status);return view('admin.transfers.index',['transfers'=>$q->latest()->paginate(15)->withQueryString(),'status'=>$status]);}
+    public function approveTransfer(AddressTransferRequest $transfer):RedirectResponse{$this->transfers->approve($transfer,auth()->user());return back()->with('success','Uhamisho umeidhinishwa.');}
+    public function rejectTransfer(AdminDecisionRequest $request,AddressTransferRequest $transfer):RedirectResponse{$this->transfers->rejectByAdmin($transfer,$request->user(),$request->validated('admin_note'));return back()->with('success','Uhamisho umekataliwa.');}
+    public function corrections(Request $request):View{$status=$request->input('status','pending');$q=AddressCorrectionRequest::with(['address','requester','replacement']);if($status!=='all')$q->where('status',$status);return view('admin.corrections.index',['corrections'=>$q->latest()->paginate(15)->withQueryString(),'status'=>$status]);}
+    public function showCorrection(AddressCorrectionRequest $correction):View{return view('admin.corrections.show',['correction'=>$correction->load(['address.auditLogs','requester','replacement'])]);}
+    public function approveCorrection(AdminDecisionRequest $request,AddressCorrectionRequest $correction):RedirectResponse{$replacement=$this->corrections->approve($correction,$request->user(),$request->validated('admin_note'));return back()->with('success',$replacement?'Anwani mbadala imeundwa: '.$replacement->digital_address:'Marekebisho yameidhinishwa.');}
+    public function rejectCorrection(AdminDecisionRequest $request,AddressCorrectionRequest $correction):RedirectResponse{$this->corrections->reject($correction,$request->user(),$request->validated('admin_note'));return back()->with('success','Marekebisho yamekataliwa.');}
+    public function addresses(Request $request):View{$q=Address::with('owner');if($request->filled('status'))$q->where('status',$request->status);if($request->filled('type'))$q->where('address_type',$request->type);if($request->filled('verification'))$q->where('verification_status',$request->verification);if($request->filled('search'))$q->where('digital_address','like','%'.$request->search.'%');return view('admin.addresses.index',['addresses'=>$q->latest()->paginate(20)->withQueryString()]);}
+    public function showAddress(Address $address):View{return view('admin.addresses.show',['address'=>$address->load(['owner','auditLogs','verificationRequests.evidence','transferRequests.sender','transferRequests.recipient','correctionRequests'])]);}
+}

@@ -1,0 +1,4 @@
+@extends('layouts.app')
+@section('content')
+<div class="panel"><h1>Uhamisho wa Anwani</h1>@forelse($transfers as $transfer)<article class="metric"><h2>{{ $transfer->address->digital_address }}</h2><p>{{ $transfer->address->region }} · {{ $transfer->address->district }}</p><p>Mtumaji: {{ $transfer->sender->name }} · {{ $transfer->created_at?->format('d M Y H:i') }}</p><span class="badge">{{ strtoupper($transfer->status) }}</span>@if($transfer->status==='pending')<div class="actions"><form method="POST" action="{{ route('transfers.accept',$transfer) }}">@csrf<button class="btn">Kubali</button></form><form method="POST" action="{{ route('transfers.reject',$transfer) }}">@csrf<button class="btn secondary">Kataa</button></form></div>@endif</article>@empty<p>Hakuna uhamisho wa anwani.</p>@endforelse{{ $transfers->links() }}</div>
+@endsection
